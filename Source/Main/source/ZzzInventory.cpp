@@ -431,7 +431,7 @@ void RenderFlameEdges(float iPos_x, float fsy, float fWidth, float fHeight, SIZE
 }
 
 // Coordinates and corner radii here are framebuffer pixels, as in RenderColorRadius.
-static void RenderItemTipBorder(float left, float top, float w, float h, float radius)
+static void RenderItemTipBorder(float left, float top, float w, float h, float radius, int itemType)
 {
 	const float quarterTurn = 1.570796327f;
 	const float arc = radius * quarterTurn;
@@ -443,6 +443,11 @@ static void RenderItemTipBorder(float left, float top, float w, float h, float r
 	const float cx[] = { left+w-radius, left+w-radius, left+radius, left+radius };
 	const float cy[] = { top+radius, top+h-radius, top+h-radius, top+radius };
 
+	// Check if this is a Fire Dragon item
+	const bool isFireDragon = (itemType == ITEM_STAFF + 21 ||   // 火龙兽之书
+	                           itemType == ITEM_SHIELD + 13 ||  // 火龙之盾
+	                           itemType == ITEM_ETC + 4);       // 火龙术
+
 	// Emit both sides of the thin band together. The same distance function
 	// shades straight runs, corner arcs and the wrap from the last vertex to the first.
 	auto emit = [&](float centerX, float centerY, float nx, float ny, float distance)
@@ -452,10 +457,31 @@ static void RenderItemTipBorder(float left, float top, float w, float h, float r
 		const float fade = fminf(behind / tailLength, (perimeter - behind) / leadLength);
 		const float t = fmaxf(0.f, 1.f - fade);
 		const float light = t * t * (3.f - 2.f * t);
-		glColor4f(0.58f + 0.42f*light, 0.44f + 0.51f*light, 0.23f + 0.50f*light, 1.f);
+
+		// Set colors based on item type
+		if (isFireDragon)
+		{
+			// Fire Dragon: red-orange colors
+			glColor4f(0.8f + 0.2f*light, 0.3f + 0.3f*light, 0.0f + 0.2f*light, 1.f);
+		}
+		else
+		{
+			// Default: golden colors
+			glColor4f(0.58f + 0.42f*light, 0.44f + 0.51f*light, 0.23f + 0.50f*light, 1.f);
+		}
 		glVertex2f(centerX + radius*nx, WindowHeight - (centerY + radius*ny));
+
 		const float inner = radius - thickness;
-		glColor4f(0.32f + 0.67f*light, 0.23f + 0.59f*light, 0.12f + 0.36f*light, 1.f);
+		if (isFireDragon)
+		{
+			// Fire Dragon: darker red-orange inner
+			glColor4f(0.5f + 0.5f*light, 0.2f + 0.3f*light, 0.0f + 0.1f*light, 1.f);
+		}
+		else
+		{
+			// Default: darker golden inner
+			glColor4f(0.32f + 0.67f*light, 0.23f + 0.59f*light, 0.12f + 0.36f*light, 1.f);
+		}
 		glVertex2f(centerX + inner*nx, WindowHeight - (centerY + inner*ny));
 	};
 
@@ -486,7 +512,7 @@ static void RenderItemTipBorder(float left, float top, float w, float h, float r
 	glEnd();
 }
 
-static void DrawTipTextList(int sx, int sy, int TextNum, int Tab, int iSort, int iRenderPoint, BOOL bUseBG, bool itemTip, int equipmentNameLine, float inventoryBottom = 0.f)
+static void DrawTipTextList(int sx, int sy, int TextNum, int Tab, int iSort, int iRenderPoint, BOOL bUseBG, bool itemTip, int equipmentNameLine, int itemType, float inventoryBottom = 0.f)
 {
 	// An explicit line break in a translated equipment name belongs to the title.
 	char name[sizeof(TextList[0])];
@@ -605,7 +631,7 @@ static void DrawTipTextList(int sx, int sy, int TextNum, int Tab, int iSort, int
 			glColor4f(0.f, 0.f, 0.f, 1.f);
 			RenderColorRadius(float(iPos_x), fsy, fWidth, fHeight, 0, 0, radius);
 			if (radius > 0.f)
-				RenderItemTipBorder(iPos_x * g_fScreenRate_x, fsy * g_fScreenRate_y, widthPx, heightPx, radius);
+				RenderItemTipBorder(iPos_x * g_fScreenRate_x, fsy * g_fScreenRate_y, widthPx, heightPx, radius, itemType);
 			// Background and border shared the untextured state. Restore the
 			// text renderer through its state cache before drawing the first glyph.
 			EnableAlphaTest();
@@ -626,46 +652,59 @@ static void DrawTipTextList(int sx, int sy, int TextNum, int Tab, int iSort, int
 			glEnable(GL_TEXTURE_2D);
 
 			float r = 1.0f, g = 1.0f, b = 1.0f;
+			bool useAdvancedEffect = true;
 
-
-			const char* itemName = nullptr;
-
-			for (int i = 0; i < TextNum; i++)
+			// Check for Fire Dragon items using item type
+			if ((itemType == ITEM_STAFF + 21) ||   // 火龙兽之书
+			    (itemType == ITEM_SHIELD + 13) ||  // 火龙之盾
+			    (itemType == ITEM_ETC + 4))        // 火龙术
 			{
-				if (TextList[i][0] != '\0' && TextList[i][0] != '\n')
-				{
-					itemName = TextList[i];
-					break;
-				}
+				r = 1.0f; g = 0.4f; b = 0.0f;  // 红橙色
 			}
-
-			if (itemName != nullptr)
+			else
 			{
-				if (strstr(itemName, "Horn of Fenrir"))
+				const char* itemName = nullptr;
+
+				for (int i = 0; i < TextNum; i++)
 				{
-					r = 1.0f; g = 0.2f; b = 0.2f;
+					if (TextList[i][0] != '\0' && TextList[i][0] != '\n')
+					{
+						itemName = TextList[i];
+						break;
+					}
 				}
-				else if (strstr(itemName, "Jewel"))
+
+				if (itemName != nullptr)
 				{
-					r = 0.3f; g = 0.9f; b = 1.0f;
-				}
-				else if (strstr(itemName, "Excellent"))
-				{
-					r = 0.1f; g = 1.0f; b = 0.4f;
-				}
-				else if (strstr(itemName, "Divine"))
-				{
-					r = 0.7f; g = 0.2f; b = 1.0f;
-				}
-				else if (strstr(itemName, "Wing"))
-				{
-					r = 1.0f, g = 0.8f, b = 0.2f;
+					if (strstr(itemName, "Horn of Fenrir"))
+					{
+						r = 1.0f; g = 0.2f; b = 0.2f;
+					}
+					else if (strstr(itemName, "Jewel"))
+					{
+						r = 0.3f; g = 0.9f; b = 1.0f;
+					}
+					else if (strstr(itemName, "Excellent"))
+					{
+						r = 0.1f; g = 1.0f; b = 0.4f;
+					}
+					else if (strstr(itemName, "Divine"))
+					{
+						r = 0.7f; g = 0.2f; b = 1.0f;
+					}
+					else if (strstr(itemName, "Wing"))
+					{
+						r = 1.0f, g = 0.8f, b = 0.2f;
+					}
 				}
 			}
 
 			RenderFlameEdges((float)iPos_x, fsy, fWidth, fHeight, TextSize, r, g, b);
 
-			RenderFlameEdgesAdvanced((float)iPos_x, fsy, fWidth, fHeight, TextSize);
+			if (useAdvancedEffect)
+			{
+				RenderFlameEdgesAdvanced((float)iPos_x, fsy, fWidth, fHeight, TextSize);
+			}
 
 			DisableAlphaBlend();
 		}
@@ -788,14 +827,14 @@ static void DrawTipTextList(int sx, int sy, int TextNum, int Tab, int iSort, int
 	DisableAlphaBlend();
 }
 
-void RenderTipTextList(const int sx, const int sy, int TextNum, int Tab, int iSort, int iRenderPoint, BOOL bUseBG)
+void RenderTipTextList(const int sx, const int sy, int TextNum, int Tab, int iSort, int iRenderPoint, BOOL bUseBG, int itemType)
 {
-	DrawTipTextList(sx, sy, TextNum, Tab, iSort, iRenderPoint, bUseBG, false, -1);
+	DrawTipTextList(sx, sy, TextNum, Tab, iSort, iRenderPoint, bUseBG, false, -1, itemType);
 }
 
-void RenderItemTipTextList(int sx, int sy, int textNum, int renderPoint, int equipmentNameLine)
+void RenderItemTipTextList(int sx, int sy, int textNum, int renderPoint, int equipmentNameLine, int itemType)
 {
-	DrawTipTextList(sx, sy, textNum, 0, RT3_SORT_CENTER, renderPoint, TRUE, true, equipmentNameLine);
+	DrawTipTextList(sx, sy, textNum, 0, RT3_SORT_CENTER, renderPoint, TRUE, true, equipmentNameLine, itemType);
 }
 
 bool IsCanUseItem()
@@ -6197,7 +6236,7 @@ void RenderItemInfo(int sx, int sy, ITEM* ip, bool Sell, int Inventype, bool bIt
 		if (equipmentNameLine >= 0)
 		{
 			// Keep the inventory HUD clear using the final height, including wrapped names and label padding.
-			DrawTipTextList(sx, sy + INVENTORY_SCALE, TextNum, 0, RT3_SORT_CENTER, STRP_NONE, TRUE, true, equipmentNameLine, 420.f);
+			DrawTipTextList(sx, sy + INVENTORY_SCALE, TextNum, 0, RT3_SORT_CENTER, STRP_NONE, TRUE, true, equipmentNameLine, ip->Type, 420.f);
 			return;
 		}
 
@@ -6236,7 +6275,7 @@ void RenderItemInfo(int sx, int sy, ITEM* ip, bool Sell, int Inventype, bool bIt
 		}
 	}
 
-	RenderItemTipTextList(sx, sy, TextNum, bItemTextListBoxUse ? STRP_BOTTOMCENTER : STRP_NONE, equipmentNameLine);
+	RenderItemTipTextList(sx, sy, TextNum, bItemTextListBoxUse ? STRP_BOTTOMCENTER : STRP_NONE, equipmentNameLine, ip->Type);
 }
 
 void RenderRepairInfo(int sx, int sy, ITEM* ip, bool Sell)
@@ -6538,7 +6577,7 @@ void RenderRepairInfo(int sx, int sy, ITEM* ip, bool Sell)
 	else
 		sy += p->Height * INVENTORY_SCALE;
 
-	RenderItemTipTextList(sx, sy, TextNum);
+	RenderItemTipTextList(sx, sy, TextNum, STRP_NONE, -1, ip->Type);
 }
 
 bool GetAttackDamage(int* iMinDamage, int* iMaxDamage)
